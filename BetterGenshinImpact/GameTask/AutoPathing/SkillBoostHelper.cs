@@ -27,7 +27,7 @@ using static BetterGenshinImpact.GameTask.Common.TaskControl;
 namespace BetterGenshinImpact.GameTask.AutoPathing;
 
 /// <summary>
-/// 角色技能加速赶路逻辑（玛薇卡、瓦雷莎、希诺宁、闲云、桑多涅、恰斯卡/伊法、流浪者、法尔伽、夜兰）
+/// 角色技能加速赶路逻辑（玛薇卡、瓦雷莎、希诺宁、闲云、桑多涅、恰斯卡/伊法、流浪者、法尔伽、夜兰、丝柯克）
 /// </summary>
 public partial class PathExecutor
 {
@@ -67,6 +67,7 @@ public partial class PathExecutor
         { "希诺宁", 120 },
         { "法尔伽", 120 },
         { "夜兰", 120 },
+        { "丝柯克", 120 },
     };
 
     private string _hurryOnAvatar = "";
@@ -633,8 +634,67 @@ public partial class PathExecutor
 
                     return false;
                 }
-                break;
             }
+            
+                case "丝柯克":
+                {
+                    // 丝柯克：长按 E 启动赶路，再次点按 E 停止赶路（实现较为简单，类似 闲云）
+                    if (state.PendingApproach)
+                    {
+                        var shouldApproach = ShouldApproach(distance, nextDistance, waypoint, nextWaypoint, avatar.Name);
+
+                        if (shouldApproach)
+                        {
+                            Simulation.ReleaseAllKey();
+                            state.PendingApproach = false;
+                            if (state.FlyingState)
+                            {
+                                state.FlyingState = false;
+                                _lastLandingTime = DateTime.UtcNow;
+                                Logger.LogInformation("自动赶路：丝柯克接近节点，切人停止赶路");
+                                // 切人停止赶路：切到步行角色
+                                var nextIdx = GetSwitchToWalkIndex();
+                                var nextAvatar = await SwitchAvatar(nextIdx);
+                                if (nextAvatar != null)
+                                {
+                                    // 切人成功
+                                }
+                            }
+                            return false;
+                        }
+                    }
+
+                    if (distance > PartyConfig.Distance
+                        && (waypoint?.MoveMode == MoveModeEnum.Run.Code || waypoint?.MoveMode == MoveModeEnum.Dash.Code))
+                    {
+                        await SwitchToHurryAvatarAsync(screen2, avatar, distance, num, ct);
+
+                        if ((DateTime.UtcNow - _lastSkillCheckTime).TotalSeconds < 0.5)
+                            return false;
+                        _lastSkillCheckTime = DateTime.UtcNow;
+
+                        if (!avatar.IsActive(screen2))
+                            return false;
+
+                        if (state.RotationStableCount >= 1)
+                        {
+                            Logger.LogInformation("自动赶路：丝柯克启动赶路");
+                            // 长按 E 启动赶路（300ms）
+                            await TaskControl.SimulateHoldActionAsync(GIActions.ElementalSkill, 300, ct);
+                            state.FlyingState = true;
+                            _lastFlyStartTime = DateTime.UtcNow;
+                            _lastFlyDistance = distance;
+                            _flyStillFrames = 0;
+                            return true;
+                        }
+
+                        return false;
+                    }
+
+                    break;
+                }
+
+
 
             case "桑多涅":
                 try
